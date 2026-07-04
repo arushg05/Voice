@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VocalTrade Confirmation UI</title>
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #121212;
+            color: #ffffff;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+        .container {
+            background-color: #1e1e1e;
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+            max-width: 500px;
+            width: 100%;
+            text-align: center;
+            display: none; /* hidden by default */
+        }
+        h2 { margin-top: 0; }
+        .order-details {
+            background-color: #2c2c2c;
+            padding: 1rem;
+            border-radius: 8px;
+            margin: 1rem 0;
+            text-align: left;
+            font-family: monospace;
+            white-space: pre-wrap;
+        }
+        .timer {
+            font-size: 2rem;
+            font-weight: bold;
+            color: #ff9800;
+            margin: 1.5rem 0;
+        }
+        .buttons {
+            display: flex;
+            gap: 1rem;
+            justify-content: center;
+        }
+        button {
+            padding: 0.75rem 1.5rem;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+        button:hover { opacity: 0.8; }
+        .btn-confirm { background-color: #4caf50; color: white; }
+        .btn-abort { background-color: #f44336; color: white; }
+        #waiting { display: block; font-size: 1.2rem; color: #888; }
+    </style>
+</head>
+<body>
+
+    <div id="waiting">Waiting for incoming order...</div>
+
+    <div class="container" id="orderModal">
+        <h2>Confirm Order</h2>
+        <div class="order-details" id="orderDetails"></div>
+        <div class="timer" id="timerDisplay">Awaiting your decision</div>
+        <div class="buttons">
+            <button class="btn-abort" onclick="sendDecision('abort')">Abort</button>
+            <button class="btn-confirm" onclick="sendDecision('confirm')">Confirm</button>
+        </div>
+    </div>
+
+    <script>
+        let ws;
+        let currentOrderId = null;
+
+        function connectWebSocket() {
+            ws = new WebSocket(`ws://${window.location.host}/ws/orders`);
+            
+            ws.onmessage = function(event) {
+                const data = JSON.parse(event.data);
+                showOrder(data);
+            };
+
+            ws.onclose = function() {
+                setTimeout(connectWebSocket, 1000);
+            };
+        }
+
+        function showOrder(payload) {
+            document.getElementById('waiting').style.display = 'none';
+            document.getElementById('orderModal').style.display = 'block';
+            
+            const details = `${payload.action} ${payload.quantity} ${payload.symbol} @ ${payload.order_type}`;
+            document.getElementById('orderDetails').textContent = JSON.stringify(payload, null, 2);
+            currentOrderId = payload.order_id || 'test-order';
+
+            // Text-to-Speech
+            const msg = new SpeechSynthesisUtterance(`Order received. ${payload.action} ${payload.quantity} shares of ${payload.symbol} at ${payload.order_type}.`);
+            window.speechSynthesis.speak(msg);
+
+            // No timeout: the order stays pending until the user decides.
+            document.getElementById('timerDisplay').textContent = 'Awaiting your decision';
+        }
+
+        async function sendDecision(decision) {
+            document.getElementById('orderModal').style.display = 'none';
+            document.getElementById('waiting').style.display = 'block';
+            document.getElementById('waiting').textContent = decision === 'confirm' ? 'Order Confirmed! Executing...' : 'Order Aborted.';
+            window.speechSynthesis.cancel(); // Stop TTS if talking
+            
+            // Send decision back to server
+            try {
+                const resp = await fetch(`/api/v1/order/decision/${currentOrderId}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ decision: decision })
+                });
+                if (!resp.ok) {
+                    const err = await resp.json().catch(() => ({}));
+                    document.getElementById('waiting').textContent = `Decision failed: ${err.detail || resp.status}`;
+                }
+            } catch(e) {
+                console.error("Failed to send decision", e);
+                document.getElementById('waiting').textContent = 'Decision failed: server unreachable.';
+            }
+
+            setTimeout(() => {
+                document.getElementById('waiting').textContent = 'Waiting for incoming order...';
+            }, 3000);
+        }
+
+        connectWebSocket();
+    </script>
+</body>
+</html>

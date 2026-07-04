@@ -1,0 +1,12 @@
+{
+    "by": "buy",
+    "cell": "sell",
+    "call": "call",
+    "put": "put",
+    "spy": "SPY",
+    "q q q": "QQQ",
+    "apple": "AAPL",
+    "tesla": "TSLA",
+    "microsoft": "MSFT",
+    "nvidia": "NVDA"
+}

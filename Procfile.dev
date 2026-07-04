@@ -1,0 +1,2 @@
+api: uvicorn vocaltrade.api.main:app --host 127.0.0.1 --port 8000 --reload
+worker: celery -A vocaltrade.worker.celery_app worker --loglevel=info --pool=solo
